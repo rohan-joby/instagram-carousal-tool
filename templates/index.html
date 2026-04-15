@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Carousel Creator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            surface: { DEFAULT: '#18181b', alt: '#27272a', hover: '#3f3f46' },
+            accent: { DEFAULT: '#a78bfa', hover: '#c4b5fd', dim: '#7c3aed' },
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .drop-zone.dragover { border-color: #a78bfa; background: rgba(167,139,250,.08); }
+    .sortable-ghost { opacity: .35; }
+    .sortable-chosen { box-shadow: 0 0 0 2px #a78bfa; }
+    .slide-card { scroll-snap-align: start; }
+    #slideStrip { scroll-snap-type: x mandatory; }
+    .fade-in { animation: fadeIn .3s ease; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:translateY(0) } }
+    input[type=range] { accent-color: #a78bfa; }
+    input[type=color] { appearance: none; -webkit-appearance: none; border: none; padding: 0; width: 36px; height: 36px; border-radius: 8px; cursor: pointer; }
+    input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; }
+    input[type=color]::-webkit-color-swatch { border: none; border-radius: 6px; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen">
+
+  <!-- Header -->
+  <header class="border-b border-zinc-800 bg-zinc-950/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight">Carousel Creator</h1>
+        <p class="text-sm text-zinc-500">Seamless Instagram carousels — zero quality loss</p>
+      </div>
+      <a href="https://github.com" target="_blank" class="text-zinc-600 hover:text-zinc-400 text-xs hidden sm:block">local tool</a>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-8 space-y-10">
+
+    <!-- =============== STEP 1: Upload =============== -->
+    <section>
+      <h2 class="text-sm font-medium text-zinc-400 uppercase tracking-wider mb-3">1 &middot; Upload Photos</h2>
+      <div id="dropZone" class="drop-zone border-2 border-dashed border-zinc-700 rounded-2xl p-12 text-center cursor-pointer transition-colors hover:border-zinc-500">
+        <svg class="mx-auto mb-3 w-10 h-10 text-zinc-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+        <p class="text-zinc-400">Drop images here or <span class="text-accent underline">browse</span></p>
+        <p class="text-xs text-zinc-600 mt-1">JPG, PNG, WebP, HEIC &middot; up to 200 MB total</p>
+        <input id="fileInput" type="file" multiple accept="image/*" class="hidden">
+      </div>
+    </section>
+
+    <!-- =============== STEP 2: Arrange =============== -->
+    <section id="arrangeSection" class="hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-medium text-zinc-400 uppercase tracking-wider">2 &middot; Arrange Order</h2>
+        <button onclick="clearAll()" class="text-xs text-zinc-500 hover:text-red-400 transition-colors">Clear all</button>
+      </div>
+      <p class="text-xs text-zinc-600 mb-3">Drag to reorder &middot; click &times; to remove</p>
+      <div id="gallery" class="flex flex-wrap gap-3"></div>
+    </section>
+
+    <!-- =============== STEP 3: Settings =============== -->
+    <section id="settingsSection" class="hidden">
+      <h2 class="text-sm font-medium text-zinc-400 uppercase tracking-wider mb-3">3 &middot; Settings</h2>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+        <!-- Aspect ratio -->
+        <div class="bg-surface rounded-xl p-4 space-y-2">
+          <label class="text-xs text-zinc-400 block">Slide Aspect Ratio</label>
+          <div class="flex gap-2">
+            <button data-ratio="4:5"  class="ratio-btn bg-accent/20 text-accent px-3 py-1.5 rounded-lg text-sm font-medium">4:5</button>
+            <button data-ratio="1:1"  class="ratio-btn bg-surface-alt px-3 py-1.5 rounded-lg text-sm text-zinc-400 hover:bg-surface-hover">1:1</button>
+            <button data-ratio="1.91:1" class="ratio-btn bg-surface-alt px-3 py-1.5 rounded-lg text-sm text-zinc-400 hover:bg-surface-hover">1.91:1</button>
+          </div>
+        </div>
+
+        <!-- Slide width -->
+        <div class="bg-surface rounded-xl p-4 space-y-2">
+          <label class="text-xs text-zinc-400 block">Slide Width (px)</label>
+          <input id="slideWidth" type="number" value="1080" min="320" max="4320" class="w-full bg-surface-alt rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent">
+          <p class="text-[11px] text-zinc-600">Instagram recommends 1080 px</p>
+        </div>
+
+        <!-- Quality -->
+        <div class="bg-surface rounded-xl p-4 space-y-2">
+          <label class="text-xs text-zinc-400 block">JPEG Quality: <span id="qualityVal">95</span>%</label>
+          <input id="quality" type="range" min="70" max="100" value="95" class="w-full" oninput="document.getElementById('qualityVal').textContent=this.value">
+        </div>
+
+        <!-- Format -->
+        <div class="bg-surface rounded-xl p-4 space-y-2">
+          <label class="text-xs text-zinc-400 block">Output Format</label>
+          <div class="flex gap-2">
+            <button data-fmt="jpeg" class="fmt-btn bg-accent/20 text-accent px-3 py-1.5 rounded-lg text-sm font-medium">JPEG</button>
+            <button data-fmt="png" class="fmt-btn bg-surface-alt px-3 py-1.5 rounded-lg text-sm text-zinc-400 hover:bg-surface-hover">PNG</button>
+          </div>
+        </div>
+
+        <!-- Gap -->
+        <div class="bg-surface rounded-xl p-4 space-y-2">
+          <label class="text-xs text-zinc-400 block">Gap Between Photos (px)</label>
+          <input id="gap" type="number" value="0" min="0" max="200" class="w-full bg-surface-alt rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent">
+        </div>
+
+        <!-- BG colour -->
+        <div class="bg-surface rounded-xl p-4 space-y-2">
+          <label class="text-xs text-zinc-400 block">Background / Padding Colour</label>
+          <div class="flex items-center gap-3">
+            <input id="bgColor" type="color" value="#ffffff">
+            <span id="bgHex" class="text-sm text-zinc-400 font-mono">#ffffff</span>
+          </div>
+        </div>
+
+        <!-- Num slides override -->
+        <div class="bg-surface rounded-xl p-4 space-y-2 sm:col-span-2 lg:col-span-1">
+          <label class="text-xs text-zinc-400 block">Number of Slides</label>
+          <input id="numSlides" type="number" placeholder="Auto" min="1" max="20" class="w-full bg-surface-alt rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent">
+          <p class="text-[11px] text-zinc-600">Leave empty for auto &middot; max 20</p>
+        </div>
+      </div>
+
+      <!-- Process button -->
+      <div class="mt-6 flex items-center gap-4">
+        <button id="processBtn" onclick="processCarousel()" class="bg-accent hover:bg-accent-hover text-zinc-950 font-semibold px-6 py-2.5 rounded-xl transition-colors disabled:opacity-40 disabled:pointer-events-none">
+          Create Carousel
+        </button>
+        <span id="processStatus" class="text-sm text-zinc-500"></span>
+      </div>
+    </section>
+
+    <!-- =============== STEP 4: Preview =============== -->
+    <section id="previewSection" class="hidden fade-in">
+      <h2 class="text-sm font-medium text-zinc-400 uppercase tracking-wider mb-3">4 &middot; Preview</h2>
+
+      <!-- Stitched panorama -->
+      <div class="mb-6">
+        <p class="text-xs text-zinc-500 mb-2">Stitched panorama</p>
+        <div class="overflow-x-auto rounded-xl border border-zinc-800 bg-surface p-2">
+          <img id="stitchedPreview" class="h-40 rounded" alt="stitched">
+        </div>
+      </div>
+
+      <!-- Individual slides -->
+      <p class="text-xs text-zinc-500 mb-2">Carousel slides &middot; swipe / scroll to preview</p>
+      <div id="slideStrip" class="flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory">
+        <!-- filled by JS -->
+      </div>
+
+      <!-- Download -->
+      <div class="mt-6 flex flex-wrap items-center gap-4">
+        <button onclick="downloadZip()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-2.5 rounded-xl transition-colors">
+          Download All (ZIP)
+        </button>
+        <span class="text-sm text-zinc-500">or right-click individual slides above to save</span>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-zinc-900 mt-16 py-6 text-center text-xs text-zinc-700">
+    Everything runs locally &middot; no uploads leave your machine
+  </footer>
+
+<script>
+// ── State ──────────────────────────────────────────────
+let sessionId = null;
+let images = [];          // { id, filename, width, height }
+let sortable = null;
+let selectedRatio = '4:5';
+let selectedFormat = 'jpeg';
+
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+
+// ── Upload ─────────────────────────────────────────────
+const dropZone = $('#dropZone');
+const fileInput = $('#fileInput');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+async function handleFiles(fileList) {
+  if (!fileList.length) return;
+  const fd = new FormData();
+  for (const f of fileList) fd.append('images', f);
+  if (sessionId) fd.append('session_id', sessionId);
+
+  dropZone.classList.add('opacity-50', 'pointer-events-none');
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    sessionId = data.session_id;
+    images.push(...data.images);
+    renderGallery();
+  } catch (err) {
+    alert('Upload failed: ' + err.message);
+  } finally {
+    dropZone.classList.remove('opacity-50', 'pointer-events-none');
+    fileInput.value = '';
+  }
+}
+
+// ── Gallery ────────────────────────────────────────────
+function renderGallery() {
+  const show = images.length > 0;
+  $('#arrangeSection').classList.toggle('hidden', !show);
+  $('#settingsSection').classList.toggle('hidden', !show);
+  const g = $('#gallery');
+  g.innerHTML = '';
+
+  images.forEach((img, i) => {
+    const div = document.createElement('div');
+    div.className = 'relative group flex-shrink-0';
+    div.dataset.id = img.id;
+    div.innerHTML = `
+      <img src="/api/thumbnail/${sessionId}/${img.id}" alt="${img.filename}"
+           class="h-32 rounded-lg object-cover border border-zinc-800 cursor-grab active:cursor-grabbing">
+      <button onclick="removeImage('${img.id}')"
+              class="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-zinc-800 text-zinc-400 text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600 hover:text-white">&times;</button>
+      <span class="absolute bottom-1 left-1 bg-black/60 text-[10px] px-1.5 py-0.5 rounded text-zinc-300">${i + 1}</span>
+      <span class="absolute bottom-1 right-1 bg-black/60 text-[10px] px-1.5 py-0.5 rounded text-zinc-400">${img.width}&times;${img.height}</span>
+    `;
+    g.appendChild(div);
+  });
+
+  if (!sortable) {
+    sortable = new Sortable(g, {
+      animation: 180,
+      ghostClass: 'sortable-ghost',
+      chosenClass: 'sortable-chosen',
+      onEnd: () => {
+        const order = [...g.children].map(c => c.dataset.id);
+        images = order.map(id => images.find(img => img.id === id));
+        renderGallery();
+      }
+    });
+  }
+}
+
+function removeImage(id) {
+  images = images.filter(img => img.id !== id);
+  renderGallery();
+  if (!images.length) {
+    $('#previewSection').classList.add('hidden');
+  }
+}
+
+function clearAll() {
+  if (sessionId) fetch(`/api/cleanup/${sessionId}`, { method: 'DELETE' });
+  sessionId = null;
+  images = [];
+  sortable = null;
+  renderGallery();
+  $('#arrangeSection').classList.add('hidden');
+  $('#settingsSection').classList.add('hidden');
+  $('#previewSection').classList.add('hidden');
+}
+
+// ── Settings buttons ───────────────────────────────────
+$$('.ratio-btn').forEach(btn => btn.addEventListener('click', () => {
+  $$('.ratio-btn').forEach(b => { b.className = 'ratio-btn bg-surface-alt px-3 py-1.5 rounded-lg text-sm text-zinc-400 hover:bg-surface-hover'; });
+  btn.className = 'ratio-btn bg-accent/20 text-accent px-3 py-1.5 rounded-lg text-sm font-medium';
+  selectedRatio = btn.dataset.ratio;
+}));
+
+$$('.fmt-btn').forEach(btn => btn.addEventListener('click', () => {
+  $$('.fmt-btn').forEach(b => { b.className = 'fmt-btn bg-surface-alt px-3 py-1.5 rounded-lg text-sm text-zinc-400 hover:bg-surface-hover'; });
+  btn.className = 'fmt-btn bg-accent/20 text-accent px-3 py-1.5 rounded-lg text-sm font-medium';
+  selectedFormat = btn.dataset.fmt;
+}));
+
+$('#bgColor').addEventListener('input', e => { $('#bgHex').textContent = e.target.value; });
+
+// ── Process ────────────────────────────────────────────
+async function processCarousel() {
+  if (!images.length) return;
+  const btn = $('#processBtn');
+  const status = $('#processStatus');
+  btn.disabled = true;
+  status.textContent = 'Processing…';
+
+  const numSlides = $('#numSlides').value;
+  const body = {
+    session_id: sessionId,
+    image_order: images.map(i => i.id),
+    settings: {
+      aspect_ratio: selectedRatio,
+      slide_width: parseInt($('#slideWidth').value) || 1080,
+      gap: parseInt($('#gap').value) || 0,
+      bg_color: $('#bgColor').value,
+      quality: parseInt($('#quality').value) || 95,
+      output_format: selectedFormat,
+      num_slides: numSlides || null,
+    }
+  };
+
+  try {
+    const res = await fetch('/api/process', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    showPreview(data);
+    status.textContent = `${data.num_slides} slide(s) ready`;
+  } catch (err) {
+    status.textContent = 'Error: ' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function showPreview(data) {
+  const section = $('#previewSection');
+  section.classList.remove('hidden');
+
+  const ts = Date.now();
+  $('#stitchedPreview').src = `/api/stitched-preview/${sessionId}?t=${ts}`;
+
+  const strip = $('#slideStrip');
+  strip.innerHTML = '';
+  data.slides.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'slide-card flex-shrink-0 relative';
+    card.innerHTML = `
+      <img src="/api/slide/${sessionId}/${s.index}?t=${ts}" alt="Slide ${s.index + 1}"
+           class="rounded-xl border border-zinc-800 shadow-lg" style="height:320px">
+      <span class="absolute top-2 left-2 bg-black/70 text-xs text-zinc-300 px-2 py-0.5 rounded-full">${s.index + 1} / ${data.num_slides}</span>
+      <span class="absolute bottom-2 right-2 bg-black/70 text-[10px] text-zinc-400 px-2 py-0.5 rounded-full">${s.width}&times;${s.height}</span>
+    `;
+    strip.appendChild(card);
+  });
+
+  section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── Download ───────────────────────────────────────────
+function downloadZip() {
+  window.location.href = `/api/download/${sessionId}`;
+}
+</script>
+</body>
+</html>
